@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sanjay Core Telemetry Hub</title>
+    <style>
+        :root {
+            --bg-color: #060a13;
+            --card-bg: #0f172a;
+            --border-color: #1e293b;
+            --text-primary: #f8fafc;
+            --text-secondary: #64748b;
+            --color-blue: #3b82f6;
+            --color-green: #10b981;
+            --color-red: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            margin-bottom: 8px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background-color: #1e293b;
+            padding: 6px 14px;
+            border-radius: 100px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background-color: var(--color-green);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--color-green);
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 24px;
+            width: 100%;
+            max-width: 720px;
+        }
+
+        .device-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 32px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+
+        .device-card:hover {
+            border-color: #334155;
+        }
+
+        .device-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .device-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .sync-time {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        .percentage-display {
+            font-size: 4.5rem;
+            font-weight: 900;
+            line-height: 1;
+            margin-bottom: 16px;
+            color: var(--color-blue);
+            transition: color 0.3s ease;
+        }
+
+        .state-label {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .meter-track {
+            width: 100%;
+            height: 8px;
+            background-color: #1e293b;
+            border-radius: 100px;
+            overflow: hidden;
+        }
+
+        .meter-fill {
+            width: 0%;
+            height: 100%;
+            background-color: var(--color-blue);
+            border-radius: 100px;
+            transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Dual-Device Monitor</h1>
+        <div class="status-pill">
+            <div class="status-dot" id="system-status-dot"></div>
+            <span id="system-status-text">Engine Online</span>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="device-card" id="laptop-card">
+            <div class="device-meta">
+                <span class="device-title">💻 Laptop Core</span>
+                <span class="sync-time" id="laptop-sync">--:--:--</span>
+            </div>
+            <div class="percentage-display" id="laptop-pct">--%</div>
+            <div class="state-label" id="laptop-state">Awaiting Feed...</div>
+            <div class="meter-track">
+                <div class="meter-fill" id="laptop-meter"></div>
+            </div>
+        </div>
+
+        <div class="device-card" id="mobile-card">
+            <div class="device-meta">
+                <span class="device-title">📱 Mobile Node</span>
+                <span class="sync-time" id="mobile-sync">--:--:--</span>
+            </div>
+            <div class="percentage-display" id="mobile-pct">--%</div>
+            <div class="state-label" id="mobile-state">Awaiting Feed...</div>
+            <div class="meter-track">
+                <div class="meter-fill" id="mobile-meter"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Dynamically extract current origin domain mapping parameters
+        // This ensures the site functions locally or deployed without manual tweaks!
+        const API_ENDPOINT = `${window.location.origin}/api/all-telemetry`;
+        const SECURITY_TOKEN = "sanjay_power_2026";
+
+        async function fetchTelemetryPackage() {
+            try {
+                const response = await fetch(API_ENDPOINT, {
+                    method: 'GET',
+                    headers: {
+                        'X-API-KEY': SECURITY_TOKEN,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server status error: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                setGlobalStatus(true, "Engine Online");
+                if (data.laptop) updateDeviceUI("laptop", data.laptop);
+                if (data.mobile) updateDeviceUI("mobile", data.mobile);
+
+            } catch (err) {
+                console.error("Pipeline failure fetching details:", err);
+                setGlobalStatus(false, "Connection Lost");
+            }
+        }
+
+        function updateDeviceUI(key, telemetry) {
+            const pctElement = document.getElementById(`${key}-pct`);
+            const stateElement = document.getElementById(`${key}-state`);
+            const meterElement = document.getElementById(`${key}-meter`);
+            const syncElement = document.getElementById(`${key}-sync`);
+
+            const level = parseInt(telemetry.percentage) || 0;
+            const isCharging = telemetry.isCharging;
+
+            pctElement.innerText = `${level}%`;
+            syncElement.innerText = telemetry.lastSynced || "--:--:--";
+
+            let colorTheme = "var(--color-blue)";
+            if (isCharging) {
+                colorTheme = "var(--color-green)";
+                stateElement.innerText = "Charging ⚡";
+            } else {
+                if (level <= 20) {
+                    colorTheme = "var(--color-red)";
+                    stateElement.innerText = "Low Battery 🪫";
+                } else {
+                    stateElement.innerText = "On Battery 🔋";
+                }
+            }
+
+            pctElement.style.color = colorTheme;
+            meterElement.style.backgroundColor = colorTheme;
+            meterElement.style.width = `${level}%`;
+        }
+
+        function setGlobalStatus(isHealthy, labelText) {
+            const dot = document.getElementById("system-status-dot");
+            const text = document.getElementById("system-status-text");
+            
+            text.innerText = labelText;
+            if (isHealthy) {
+                dot.style.backgroundColor = "var(--color-green)";
+                dot.style.boxShadow = "0 0 8px var(--color-green)";
+            } else {
+                dot.style.backgroundColor = "var(--color-red)";
+                dot.style.boxShadow = "0 0 8px var(--color-red)";
+            }
+        }
+
+        // Initialize loop
+        fetchTelemetryPackage();
+        setInterval(fetchTelemetryPackage, 3000);
+    </script>
+</body>
+</html>
